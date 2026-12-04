@@ -24,6 +24,17 @@ RUN pip install -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend /src/dist /app/frontend/dist
 
+# the hand model is inside the image, so the app never needs to download it at start-up
+ADD https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task \
+    /app/backend/models/hand_landmarker.task
+
+# run as a normal user, not root
+RUN useradd --create-home --uid 10001 app && chown -R app /app
+USER app
+
+# Docker checks every 30 s that the app answers
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+
 ENV GESTUREIT_CAMERA=browser \
     SPOTIPY_REDIRECT_URI=http://127.0.0.1:8000/api/spotify/callback \
     SPOTIFY_CACHE_PATH=/app/backend/data/.spotify_cache
