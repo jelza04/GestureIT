@@ -16,6 +16,8 @@ class MediaKeys:
         try:
             from pynput.keyboard import Controller, Key
             self.kb, self.Key = Controller(), Key
+        except ImportError:      # Docker image: pynput is not installed on Linux
+            self.kb, self.error = None, None
         except Exception as e:   # e.g. Linux without a display
             first_line = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
             self.kb, self.error = None, f"Media keys unavailable: {first_line}"
