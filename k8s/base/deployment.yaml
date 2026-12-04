@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gestureit
+  labels: { app: gestureit }
+spec:
+  replicas: 1                       # one copy: SQLite can't be shared
+  strategy: { type: Recreate }      # stop old copy before starting new one
+  selector:
+    matchLabels: { app: gestureit }
+  template:
+    metadata:
+      labels: { app: gestureit }
+    spec:
+      securityContext:
+        fsGroup: 10001              # lets the non-root user write to the disk
+      containers:
+        - name: gestureit
+          image: gestureit          # replaced with the real GHCR image by the overlay
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef: { name: gestureit-config }
+            - secretRef: { name: spotify, optional: true }
+          readinessProbe:           # "ready for traffic?" checked every 5 s
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+          livenessProbe:            # "still alive?" if not, restart it
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }    # reserved for the app
+            limits:   { cpu: "2",  memory: 1536Mi }   # the most it may use
+          volumeMounts:
+            - { name: data, mountPath: /app/backend/data }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: gestureit-data }

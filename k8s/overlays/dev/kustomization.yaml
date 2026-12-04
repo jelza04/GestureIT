@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: gestureit-dev
+resources:
+  - ../../base
+images:
+  - name: gestureit
+    newName: ghcr.io/jelza04/gestureit
+    newTag: f655a55f14b39e673c249726bec61e6256f6eaba
