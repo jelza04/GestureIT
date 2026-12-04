@@ -51,6 +51,12 @@ gesture-media-controller/
 │           ├── analyze.py        image upload → output image
 │           ├── events.py         history + statistics
 │           └── settings.py       calibration settings
+├── .github/workflows/ci.yml      CI: test, build, scan, push image
+├── Jenkinsfile                   CD: deploy, smoke test, rollback
+├── k8s/
+│   ├── base/                     Deployment, Service, PVC, ConfigMap
+│   ├── overlays/dev/             namespace + image tag
+│   └── monitoring/               ServiceMonitor, alert rules, Grafana dashboard
 └── frontend/
     ├── package.json, vite.config.js, index.html
     └── src/
@@ -108,6 +114,82 @@ A container cannot see the webcam, press media keys or change the PC volume, so 
 - **Spotify setup:** put your keys in `spotify.env`, and in your Spotify app settings add the redirect URI `http://127.0.0.1:8000/api/spotify/callback` (keep the `:8888` one for the normal run). Then press **Connect Spotify** on the Now Playing tile.
 - Use the native run (`start.bat`) for full YouTube, media-key and system-volume control.
 - The project folder is on OneDrive, which Docker cannot read directly, so `docker.ps1` copies it to `%LOCALAPPDATA%\GestureIT-docker` and builds from there.
+
+## DevOps: CI/CD, Kubernetes and monitoring
+
+Every push to `main` is tested, built, deployed to Kubernetes and monitored, with no manual steps.
+
+```
+git push ──► GitHub Actions (CI) ──► GHCR image :<commit-sha> ──► Jenkins (CD) ──► Kubernetes ──► Prometheus ──► Grafana
+             test, lint, build,                                   wait for image,   gestureit-dev    scrape /metrics   dashboard
+             Trivy scan, push                                     deploy, smoke      namespace        5 alert rules
+                                                                  test, rollback
+```
+
+| Part | Tool | Where |
+|---|---|---|
+| CI | GitHub Actions: pytest, ruff, frontend build, Docker build, Trivy scan, push to GHCR | `.github/workflows/ci.yml` |
+| CD | Jenkins (runs on the same PC as the cluster, polls Git every 2 min) | `Jenkinsfile` |
+| Runtime | Kubernetes (Docker Desktop), Kustomize base + dev overlay | `k8s/base/`, `k8s/overlays/dev/` |
+| Monitoring | kube-prometheus-stack: ServiceMonitor, PrometheusRule, Grafana dashboard as code | `k8s/monitoring/` |
+| Metrics | `/metrics` endpoint (prometheus-client) | `backend/app/metrics.py` |
+
+### CI: GitHub Actions
+
+- **test** job (every push and pull request): `ruff check app --select E9,F`, `pytest -q tests`, `npm ci && npm run build`.
+- **image** job (push to `main` only): builds the Docker image, pushes `ghcr.io/jelza04/gestureit:<commit-sha>`, then scans it with Trivy.
+- Every image is tagged with its commit, so the exact tested build is what gets deployed, and old versions stay available for rollback.
+
+### CD: Jenkins
+
+GitHub's runners can't reach a cluster on a laptop, so Jenkins, running next to it, does the deploy. The `gestureit-cd` pipeline job reads the `Jenkinsfile` from this repo:
+
+1. **Checkout** the new commit.
+2. **Wait for CI image**: polls GHCR until `gestureit:<sha>` exists (if CI failed, nothing is deployed).
+3. **Validate manifests**: sets the image tag in the dev overlay, `kubectl apply -k k8s/overlays/dev --dry-run=server`.
+4. **Deploy**: `kubectl apply -k`, then `kubectl rollout status`.
+5. **Smoke test**: calls `/api/health` and `/api/status` inside the Pod.
+6. On failure after deploying: **automatic rollback** with `kubectl rollout undo`.
+
+Jenkins needs a **Secret file** credential with ID `kubeconfig` whose server is `https://host.docker.internal:<port>` and `tls-server-name: localhost`.
+
+### Kubernetes
+
+- `Deployment` with 1 replica and the `Recreate` strategy (SQLite and the live camera session must not run twice), non-root user (uid 10001), readiness and liveness probes on `/api/health`, CPU/memory requests and limits.
+- `PersistentVolumeClaim` (1 Gi) for the database and saved images, so history survives Pod restarts.
+- `ConfigMap` for settings; Spotify keys come from a `Secret` named `spotify` that is created by hand and never committed:
+
+```powershell
+kubectl -n gestureit-dev create secret generic spotify `
+  --from-literal=SPOTIPY_CLIENT_ID=... --from-literal=SPOTIPY_CLIENT_SECRET=...
+kubectl -n gestureit-dev port-forward svc/gestureit 8000:80     # open http://localhost:8000
+```
+
+The browser only allows the webcam on `localhost` or HTTPS, which is why the app is opened through `port-forward`.
+
+### Monitoring: Prometheus and Grafana
+
+The app exposes these metrics at `/metrics`:
+
+| Metric | Meaning |
+|---|---|
+| `gestureit_frames_processed_total` | frames run through hand detection |
+| `gestureit_frame_processing_seconds` | time per frame (histogram, used for p50/p95/p99) |
+| `gestureit_fps`, `gestureit_hand_detected` | live frame rate, hand in view (0/1) |
+| `gestureit_gesture_commands_total{action}` | media commands sent per action |
+| `gestureit_command_errors_total{reason}` | failed commands |
+| `gestureit_http_requests_total`, `gestureit_http_request_seconds` | API traffic and latency per route |
+
+`k8s/monitoring/` is deployed by Jenkins together with the app:
+
+- **ServiceMonitor**: Prometheus scrapes the `gestureit` Service every 15 s.
+- **PrometheusRule**: `GestureITDown`, `GestureITSlowFrames` (p95 > 250 ms), `GestureITCommandErrors`, `GestureITHttp5xx`, `GestureITPodRestarting`.
+- **Grafana dashboard** (ConfigMap with label `grafana_dashboard: "1"`): 13 panels for status, frame time, commands, errors, API and Pod CPU/memory.
+
+```powershell
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090   # Prometheus: Status > Targets, Alerts
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80        # Grafana: Dashboards > GestureIT
+```
 
 ## Using it
 

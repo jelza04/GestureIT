@@ -15,3 +15,7 @@ frontend/dist/
 
 # local secrets
 spotify.env
+
+# local screenshots and captured images (not published)
+docs/
+captures/
