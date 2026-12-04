@@ -6,6 +6,8 @@ import subprocess
 import threading
 import time
 
+from ..metrics import COMMAND_ERRORS
+
 
 class MediaKeys:
     """Global OS media keys - reach Spotify desktop and YouTube in any browser,
@@ -211,6 +213,7 @@ class MediaController:
                 fn(*args)
             except Exception as e:
                 self.last_error = f"{getattr(fn, '__name__', 'action')} failed: {e}"
+                COMMAND_ERRORS.labels("failed").inc()
                 print(f"[media] {self.last_error}")
         threading.Thread(target=wrap, daemon=True).start()
 
@@ -232,6 +235,7 @@ class MediaController:
         sp = self._spotify_ready() if self._use_spotify() else None
         if self._use_spotify() and sp is None and self.keys.kb is None:
             self.last_error = "No media keys in this environment - connect Spotify on the Now Playing tile."
+            COMMAND_ERRORS.labels("no_backend").inc()
             return
         if sp is not None:
             fn = {"PLAY_PAUSE": sp.play_pause, "NEXT": sp.next, "PREVIOUS": sp.previous,

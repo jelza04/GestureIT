@@ -1,0 +1,14 @@
+# Tells Prometheus (kube-prometheus-stack in the "monitoring" namespace) to scrape
+# GET /metrics on every Pod behind the gestureit Service, every 15 seconds.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: gestureit
+  labels: { app: gestureit, release: kube-prometheus-stack }
+spec:
+  selector:
+    matchLabels: { app: gestureit }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

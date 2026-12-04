@@ -1,0 +1,48 @@
+# Alert rules. Prometheus checks them every 30 s; firing alerts go to Alertmanager.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gestureit
+  labels: { app: gestureit, release: kube-prometheus-stack }
+spec:
+  groups:
+    - name: gestureit
+      rules:
+        - alert: GestureITDown
+          expr: up{job="gestureit"} == 0 or absent(up{job="gestureit"})
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: GestureIT is not answering on /metrics
+            description: Prometheus could not scrape any GestureIT pod for 2 minutes.
+        - alert: GestureITSlowFrames
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(gestureit_frame_processing_seconds_bucket[5m]))) > 0.25
+            and sum(rate(gestureit_frames_processed_total[5m])) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: Hand detection is slow
+            description: 95% of frames take longer than {{ $value | humanizeDuration }} (limit 250 ms). Gestures will feel laggy.
+        - alert: GestureITCommandErrors
+          expr: sum(increase(gestureit_command_errors_total[5m])) > 3
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: Media commands are failing
+            description: More than 3 gesture commands failed in 5 minutes. Is Spotify connected?
+        - alert: GestureITHttp5xx
+          expr: |
+            sum(rate(gestureit_http_requests_total{status=~"5.."}[5m]))
+              / sum(rate(gestureit_http_requests_total[5m])) > 0.05
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: GestureIT API is returning errors
+            description: More than 5% of API requests return 5xx.
+        - alert: GestureITPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="gestureit-dev",container="gestureit"}[15m]) > 2
+          labels: { severity: warning }
+          annotations:
+            summary: GestureIT keeps restarting
+            description: The container restarted more than twice in 15 minutes (crash loop or failing liveness probe).

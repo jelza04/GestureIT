@@ -1,0 +1,14 @@
+# Monitoring for GestureIT, deployed by Jenkins together with the app.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - servicemonitor.yaml
+  - prometheusrule.yaml
+configMapGenerator:
+  # Grafana's sidecar loads any ConfigMap labelled grafana_dashboard: "1", in any namespace
+  - name: gestureit-dashboard
+    files: [gestureit-dashboard.json]
+    options:
+      disableNameSuffixHash: true
+      labels: { grafana_dashboard: "1" }
+      annotations: { grafana_folder: GestureIT }

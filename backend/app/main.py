@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import CAPTURE_DIR, FRONTEND_DIST
 from .database import Base, SessionLocal, engine
+from .metrics import http_metrics, metrics_endpoint
 from .routers import analyze, control, events, settings, spotify
 from .services.settings_service import get_settings
 from .services.state import worker
@@ -41,6 +42,11 @@ app.include_router(spotify.router)
 @app.get("/api/health")
 def health():
     return {"ok": True}
+
+
+# Prometheus scrape endpoint (registered before the "/" static mount, which would swallow it)
+app.middleware("http")(http_metrics)
+app.add_api_route("/metrics", metrics_endpoint, include_in_schema=False)
 
 
 # saved input/output images

@@ -19,6 +19,7 @@ from collections import deque
 
 import cv2
 
+from .. import metrics
 from ..vision.drawing import draw_hand, draw_live_hud
 from ..vision.gestures import GestureConfig, GestureEngine
 from ..vision.landmarker import create_landmarker, to_mp_image
@@ -182,6 +183,7 @@ class CameraWorker:
             if self._landmarker is None or self.engine is None:
                 return None
             engine = self.engine
+            t_start = time.perf_counter()
             frame = cv2.flip(frame, 1)              # mirror: feels natural to the user
             raw = frame.copy()                      # INPUT image (untouched)
             now = time.monotonic()
@@ -206,11 +208,13 @@ class CameraWorker:
                     (self._pushed_vol is None or abs(vol_now - self._pushed_vol) >= VOL_MIN_CHANGE) and \
                     now - self._last_vol_push >= VOL_PUSH_EVERY_S:
                 self.controller.set_volume(vol_now)
+                metrics.COMMANDS.labels("VOLUME").inc()
                 self._pushed_vol, self._last_vol_push = vol_now, now
             for action, _ in actions:
                 self._last_action, self._last_action_t = action, now
                 if self.control_enabled:
                     self.controller.perform(action)
+                    metrics.COMMANDS.labels(action).inc()
 
             # --- draw OUTPUT image
             dt = now - self._prev
@@ -244,6 +248,10 @@ class CameraWorker:
                     last_action_age=round(now - self._last_action_t, 1) if self._last_action else None,
                     cooldown_remaining=round(engine.cooldown_remaining(now), 2),
                 )
+            metrics.FRAMES.inc()
+            metrics.FRAME_SECONDS.observe(time.perf_counter() - t_start)
+            metrics.HAND.set(1 if pts is not None else 0)
+            metrics.FPS.set(round(self._fps, 1))
             return jpg
 
     def _loop(self, camera_index: int):

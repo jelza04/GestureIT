@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: gestureit-dev
 resources:
   - ../../base
+  - ../../monitoring
 images:
   - name: gestureit
     newName: ghcr.io/jelza04/gestureit
