@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+**/*.pyc
+backend/venv
+backend/data
+backend/models
+backend/.cache
+frontend/node_modules
+frontend/dist
+spotify.env
+*.docx

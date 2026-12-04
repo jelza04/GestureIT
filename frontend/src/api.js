@@ -26,6 +26,7 @@ export const api = {
   testAction: (action) => request(`/api/test-action/${action}`, { method: "POST" }),
   nowPlaying: () => request("/api/spotify/now-playing"),
   spotifyConnect: () => request("/api/spotify/connect", { method: "POST" }),
+  spotifyControl: (action) => request(`/api/spotify/control/${action}`, { method: "POST" }),
   getVolume: () => request("/api/volume"),
   setVolume: (data) => request("/api/volume", { method: "PUT", body: JSON.stringify(data) }),
 

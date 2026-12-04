@@ -44,7 +44,11 @@ export default function SpotifyTile() {
     setConnecting(true);
     setError(null);
     try {
-      await api.spotifyConnect();
+      const r = await api.spotifyConnect();
+      if (r.login_url) {                 // Docker: Spotify redirects back to /api/spotify/callback
+        window.location.href = r.login_url;
+        return;
+      }
       await load();
     } catch (e) {
       setError(e.message);
@@ -55,8 +59,10 @@ export default function SpotifyTile() {
 
   const control = async (action) => {
     try {
-      await api.testAction(action);
-      setTimeout(load, 600);       // give Spotify a moment, then refresh the tile
+      const r = await api.spotifyControl(action);
+      setError(r.note);            // e.g. "needs Premium - used media keys instead"
+      setTimeout(load, 500);       // give Spotify a moment, then refresh the tile
+      setTimeout(load, 1500);
     } catch (e) {
       setError(e.message);
     }

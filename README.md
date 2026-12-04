@@ -89,6 +89,26 @@ Open **http://localhost:5173**.
 
 **One-command option:** run `npm run build` once in `frontend/`. The backend then serves the dashboard itself at http://localhost:8000.
 
+## Run with Docker
+
+Needs Docker Desktop. Nothing else (no Python or Node) has to be installed.
+
+```powershell
+docker.bat            # or: .\docker.ps1        build + start, opens http://localhost:8000
+docker.bat down       # stop (history and Spotify login are kept in Docker volumes)
+docker.bat logs       # follow the backend log
+```
+
+On other systems: `docker compose up -d --build`.
+
+A container cannot see the webcam, press media keys or change the PC volume, so Docker runs in **browser camera mode**:
+
+- The dashboard reads the webcam (the browser asks for permission) and streams frames to the backend over `/ws/frames`; the backend runs the same pipeline and returns the output image.
+- Commands go to **Spotify through its Web API** (Spotify Premium). Volume and mute change Spotify's own volume. YouTube is not controlled in Docker.
+- **Spotify setup:** put your keys in `spotify.env`, and in your Spotify app settings add the redirect URI `http://127.0.0.1:8000/api/spotify/callback` (keep the `:8888` one for the normal run). Then press **Connect Spotify** on the Now Playing tile.
+- Use the native run (`start.bat`) for full YouTube, media-key and system-volume control.
+- The project folder is on OneDrive, which Docker cannot read directly, so `docker.ps1` copies it to `%LOCALAPPDATA%\GestureIT-docker` and builds from there.
+
 ## Using it
 
 1. Open Spotify or a YouTube video and start playback.

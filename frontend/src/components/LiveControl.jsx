@@ -3,6 +3,7 @@ import { api, ACTION_LABELS } from "../api";
 import FingerChips from "./FingerChips";
 import ImagePair from "./ImagePair";
 import SpotifyTile from "./SpotifyTile";
+import { useBrowserCamera } from "../useBrowserCamera";
 
 export default function LiveControl({ status }) {
   const [camera, setCamera] = useState(0);
@@ -12,6 +13,8 @@ export default function LiveControl({ status }) {
   const [lastCapture, setLastCapture] = useState(null);
 
   const running = status?.running;
+  const browserMode = status?.camera_source === "browser";   // backend in Docker
+  const cam = useBrowserCamera();
 
   const run = async (fn) => {
     setBusy(true);
@@ -27,9 +30,13 @@ export default function LiveControl({ status }) {
 
   const start = () => run(async () => {
     await api.start(Number(camera));
+    if (browserMode) {
+      try { await cam.start(); }               // this browser reads the webcam
+      catch (e) { await api.stop(); throw e; }
+    }
     setStreamKey(Date.now()); // force the <img> to reconnect to the stream
   });
-  const stop = () => run(() => api.stop());
+  const stop = () => run(async () => { cam.stop(); await api.stop(); });
   const capture = () => run(async () => setLastCapture(await api.capture()));
   const test = (a) => run(() => api.testAction(a));
 
@@ -43,7 +50,13 @@ export default function LiveControl({ status }) {
           {running && <span className="muted">{status?.fps ?? 0} FPS</span>}
         </div>
         <div className="stream">
-          {running ? (
+          {running && browserMode && cam.outputUrl ? (
+            <img src={cam.outputUrl} alt="Live annotated webcam stream" />
+          ) : running && browserMode ? (
+            <div className="placeholder">
+              <p>{cam.active ? "Starting camera…" : "The camera was started in another tab. Press Stop camera, then Start camera here."}</p>
+            </div>
+          ) : running ? (
             <img key={streamKey} src={`/api/stream?k=${streamKey}`} alt="Live annotated webcam stream" />
           ) : (
             <div className="placeholder">
@@ -53,16 +66,20 @@ export default function LiveControl({ status }) {
           )}
         </div>
         {status?.error && <div className="banner bad">{status.error}</div>}
+        {cam.error && <div className="banner bad">{cam.error}</div>}
+        {browserMode && (
+          <p className="note">Docker mode: your browser reads the webcam and streams it to the backend.</p>
+        )}
       </section>
 
       <aside className="side">
         <section className="card">
           <h2>Control</h2>
-          <label className="field inline">
+          {!browserMode && <label className="field inline">
             Camera index
             <input type="number" min="0" max="10" value={camera} disabled={running}
                    onChange={(e) => setCamera(e.target.value)} />
-          </label>
+          </label>}
           <div className="row">
             {running ? (
               <button className="btn danger" disabled={busy} onClick={stop}>Stop camera</button>

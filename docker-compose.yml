@@ -1,0 +1,25 @@
+# Start:  docker compose up -d --build      then open http://localhost:8000
+# Stop:   docker compose down               (your history and Spotify login are kept)
+services:
+  gestureit:
+    build: .
+    image: gestureit
+    container_name: gestureit
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: spotify.env          # SPOTIPY_CLIENT_ID / SPOTIPY_CLIENT_SECRET (optional)
+        required: false
+    environment:
+      GESTUREIT_CAMERA: browser
+      # Docker logs in through the backend itself - add this exact URI in your Spotify app settings
+      SPOTIPY_REDIRECT_URI: http://127.0.0.1:8000/api/spotify/callback
+      SPOTIFY_CACHE_PATH: /app/backend/data/.spotify_cache
+    volumes:
+      - gestureit-data:/app/backend/data       # database, captured images, Spotify login
+      - gestureit-models:/app/backend/models   # hand model, downloaded once
+    restart: unless-stopped
+
+volumes:
+  gestureit-data:
+  gestureit-models:

@@ -2,6 +2,10 @@
 import asyncio
 from datetime import datetime
 
+import cv2
+import numpy as np
+from starlette.concurrency import run_in_threadpool
+
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -107,6 +111,23 @@ def put_volume(body: VolumeIn):
     except Exception as e:
         raise HTTPException(500, str(e))
     return controller.volume.get()
+
+
+@ws_router.websocket("/ws/frames")
+async def ws_frames(ws: WebSocket):
+    """Browser camera mode (Docker): the dashboard sends each webcam frame as a JPEG,
+    the backend runs the normal pipeline and replies with the output JPEG."""
+    await ws.accept()
+    try:
+        while True:
+            data = await ws.receive_bytes()
+            frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            if frame is None:
+                continue
+            jpg = await run_in_threadpool(worker.feed_frame, frame)   # keep the event loop free
+            await ws.send_bytes(jpg or b"")
+    except (WebSocketDisconnect, RuntimeError):
+        pass
 
 
 @ws_router.websocket("/ws/status")
