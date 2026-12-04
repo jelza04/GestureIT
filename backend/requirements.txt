@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+python-multipart>=0.0.9
+numpy>=1.26
+opencv-python>=4.8
+mediapipe>=0.10.14
+pynput>=1.7.6
+pycaw>=20240210 ; sys_platform == "win32"
+comtypes>=1.2 ; sys_platform == "win32"
+# optional - only for the Spotify Web API backend
+spotipy>=2.24
